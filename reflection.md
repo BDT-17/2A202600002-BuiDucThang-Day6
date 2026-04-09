@@ -1,104 +1,65 @@
 # Reflection — Xanh SM AI Support Chatbot
 
-## 1. Bối cảnh & Mục tiêu
+## 1. Role cụ thể trong nhóm
 
-Trong bài toán hỗ trợ khách hàng của Xanh SM, nhóm nhận thấy hệ thống hiện tại (website, hotline 1900 2088, mạng xã hội) tuy đầy đủ thông tin nhưng **phân mảnh, khó tra cứu và không phân loại theo từng nhóm user**. Điều này gây quá tải hotline và làm trải nghiệm hỗ trợ trở nên kém hiệu quả, đặc biệt với các câu hỏi lặp đi lặp lại về giá cước, khu vực phục vụ và chính sách.
-
-Mục tiêu của nhóm không phải là xây dựng một chatbot “nói hay”, mà là **một AI Support Chatbot đủ tin cậy để thay thế hotline cho các câu hỏi thông thường**, đồng thời vẫn giữ được khả năng chuyển sang con người khi cần.
+Trong nhóm, tôi đảm nhiệm **AI Product Owner / Tech‑Product hybrid**, chịu trách nhiệm chính về **thiết kế sản phẩm AI (product spec), kiến trúc trust & feedback**, và **hiện thực hóa prototype RAG + feedback loop**. Tôi đứng giữa product mindset (định nghĩa vấn đề, failure, metric) và technical execution (tool, data pipeline, prompt).
 
 ---
 
-## 2. Quá trình hình thành ý tưởng
+## 2. Phần phụ trách chính (có output rõ ràng)
 
-Nhóm bắt đầu bằng việc **xác định 4 nhóm user chính trong hệ sinh thái Xanh SM**:
-- Hành khách  
-- Tài xế Taxi  
-- Tài xế Bike  
-- Nhà hàng đối tác  
+1. **Viết và hoàn thiện SPEC đầy đủ cho AI Product**
+   - Output: `spec-final.md`, `canvas-final.md`
+   - Bao gồm: AI Product Canvas, User Stories 4 paths, Eval metrics, Failure modes, ROI, Mini AI spec.
+   - Trọng tâm: precision-first, augmentation, human-in-the-loop.
 
-Từ đó, nhóm nhận ra pain point cốt lõi không nằm ở thiếu thông tin, mà nằm ở:
-- Thông tin **không được phân loại theo vai trò**
-- Người dùng phải **chuyển qua nhiều kênh** để tìm câu trả lời
-- AI (nếu có) rất dễ **trả lời sai giá/chính sách** — rủi ro cao về trust
+2. **Thiết kế và hiện thực hoá hệ thống feedback (“Báo sai”)**
+   - Output: `LocalFeedbackDataLayer` (Chainlit)
+   - Lưu feedback 👍/👎 kèm câu hỏi – câu trả lời vào `data/feedback.jsonl`, tạo human-judgment signal cho data flywheel.
 
-Điều này dẫn đến quyết định thiết kế sản phẩm theo hướng **augmentation**, không tự động hóa hoàn toàn.
 
 ---
 
-## 3. Thiết kế sản phẩm & SPEC
+## 3. SPEC: phần mạnh nhất & yếu nhất
 
-Nhóm đã viết **SPEC hoàn chỉnh** cho sản phẩm, bao gồm:
-- **AI Product Canvas** (Value – Trust – Feasibility)
-- **User Stories theo 4 paths** (Happy / Low-confidence / Failure / Correction)
-- **Eval metrics & threshold** (precision-first)
-- **Top failure modes** (đặc biệt là failure “AI trả lời sai nhưng user không biết”)
-- **ROI 3 kịch bản**
-- **Mini AI spec** (tóm tắt kiến trúc và data flywheel)
+- **Phần mạnh nhất:** *Failure modes + Trust design*  
+  SPEC tập trung rõ vào failure nguy hiểm nhất: *AI trả lời sai nhưng user không biết*. Cách xử lý (timestamp, disclaimer, escalation, feedback loop) giúp sản phẩm an toàn để triển khai thực tế, không chỉ là demo.
 
-Một điểm quan trọng là **Trust được đặt ngang hàng với Value**. Thay vì cố gắng trả lời mọi câu hỏi, AI được phép:
-- Nói “không chắc”
-- Hiển thị disclaimer
-- Escalate sang hotline khi cần
+- **Phần yếu nhất:** *ROI định lượng chi tiết*  
+  ROI hiện mang tính ước lượng (assumption-based), chưa có số liệu lịch sử hotline hoặc chi phí vận hành thực tế để validate. Nếu có thêm thời gian, cần validate bằng data nội bộ hoặc benchmark ngành.
 
 ---
 
-## 4. Xây dựng tool & data pipeline(phần cá nhân đã làm)
+## 4. Đóng góp khác ngoài mục 2
 
-### 4.1 Tool “Báo sai” & feedback loop
-Nhóm thiết kế và implement cơ chế **user feedback thông qua 👍 / 👎 (Chainlit data layer)**:
-- 👎 Dislike được ghi log kèm câu hỏi & câu trả lời
-- Dữ liệu được lưu vào file `feedback.jsonl`
-- Đây là nguồn **human-judgment signal** để content team review và cập nhật knowledge base
-
-Tool này đóng vai trò trung tâm trong **data flywheel**, giúp hệ thống cải thiện theo thời gian mà không cần tự động “sửa sai” nguy hiểm.
+- Debug các lỗi **Python import path / Windows environment** để prototype chạy được (`python -m ...`).
+- Test prompt cho các tình huống **low-confidence / escalation**, đảm bảo bot không “bịa” khi thiếu thông tin.
+- Hỗ trợ nhóm định hình **demo flow 3 phút** (happy → failure → correction).
 
 ---
 
-## 5. Prototype & Implementation
+## 5. Một điều học được trong hackathon
 
-Nhóm triển khai prototype với các thành phần chính:
-- **RAG pipeline** trên ChromaDB (dual-search theo user role và fallback unfiltered)
-- **Query rewriter** để cải thiện câu hỏi trước khi retrieve
-- **Tool calling** cho các tác vụ xác định (ví dụ tra cứu giá cước theo tỉnh/dịch vụ)
-- **Intent classifier** để phát hiện 3 tình huống đặc biệt:
-  - Đăng ký tài xế (guided form)
-  - Human escalation (AI không giải quyết được)
-  - Câu hỏi thông thường
-
-Prototype ưu tiên:
-- Streaming response (&lt;3s)
-- Minh bạch nguồn
-- Có lối thoát rõ ràng cho user
+Trước hackathon, tôi nghĩ AI product thành công là làm model “thông minh hơn”.  
+Sau hackathon, tôi học được rằng **AI product tốt là AI biết giới hạn của mình**, biết *khi nào dừng, khi nào nhường quyền cho con người*. Trust và recovery quan trọng hơn accuracy tuyệt đối.
 
 ---
 
-## 6. Bài học rút ra
+## 6. Nếu làm lại, tôi sẽ đổi gì?
 
-1. **AI Support không thể chỉ tối ưu accuracy**  
-   Precision, trust và khả năng recover khi sai quan trọng hơn việc “trả lời được nhiều”.
-
-2. **User feedback là tài sản quan trọng nhất**  
-   👎 Dislike + “Báo sai” tạo ra data có marginal value cao hơn mọi log khác.
-
-3. **Automation toàn phần là rủi ro**  
-   Với các domain liên quan đến tiền và chính sách, augmentation là lựa chọn an toàn và thực tế hơn.
-
-4. **Spec tốt giúp code đúng hướng**  
-   Việc viết spec chi tiết từ đầu giúp team không bị trôi sang việc xây chatbot chung chung.
+Tôi sẽ **thiết kế feedback taxonomy ngay từ đầu** (phân loại lỗi: pricing, stale, scope, policy) thay vì chỉ lưu raw dislike. Điều này giúp content team update knowledge base nhanh và có hệ thống hơn, tránh feedback bị “chết” trong log.
 
 ---
 
-## 7. Hướng phát triển tiếp theo
+## 7. AI giúp gì? AI sai/mislead ở đâu?
 
-Nếu có thêm thời gian/nguồn lực, nhóm sẽ:
-- Tự động hóa pipeline phát hiện FAQ stale
-- Xây dashboard cho content team review feedback
-- Mở rộng personalization theo lịch sử tương tác
-- Chuẩn hóa escalation workflow giữa AI và agent người thật
+- **AI giúp:**  
+  - Tăng tốc viết SPEC, brainstorming failure modes và user stories.
+  - Gợi ý prompt và structure cho RAG + tool calling.
+  - Hỗ trợ debug nhanh các lỗi logic phổ biến.
 
----
+- **AI sai / có thể gây hiểu nhầm:**  
+  - Đôi lúc **tự tin trả lời giá/chính sách khi data chưa đủ hoặc đã cũ**.
+  - Có xu hướng “overhelp” nếu không bị ràng buộc bởi guardrail (confidence check, escalation rule).
 
-## 8. Kết luận
-
-Xanh SM AI Support Chatbot không chỉ là một chatbot, mà là **một hệ thống hỗ trợ dựa trên trust, human-in-the-loop và data flywheel**. Giá trị lớn nhất của sản phẩm không nằm ở model, mà nằm ở cách thiết kế trải nghiệm, kiểm soát rủi ro và học từ người dùng thật.
-``
+     Điều này củng cố quyết định của tôi: **AI phải được đặt trong khung augmentation + feedback**, không thể để tự hành động hoàn toàn trong domain nhạy cảm như giá cước và chính sách.
